@@ -54,6 +54,7 @@
 <body>
 <header>
   <div class="logo">Hyper<span>AI</span></div>
+  <button id="keybtn" style="background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(34,211,238,.4);border-radius:14px;padding:5px 10px;font-size:12px;">APIキー</button>
   <div id="status">読み込み中…</div>
 </header>
 
@@ -99,9 +100,63 @@
       (confidence != null ? ' / 自信度 ' + Math.round(confidence * 100) + '%' : '') +
       '\n学習キュー ' + st.learnQueueCount + '件';
   }
+  var history = [];
+  function geminiAsk(text) {
+    var key = localStorage.getItem('hyperai_gemini_key');
+    if (!key) return Promise.reject(new Error('nokey'));
+    var ctx = '';
+    try {
+      var hits = brain.search(text, 3);
+      if (hits.length && hits[0].score > 0.3) {
+        ctx = '\n\n参考知識（HyperAIの知識9438件から）:\n' + hits.map(function (h) { return '- ' + h.entry.answer; }).join('\n');
+      }
+    } catch (e) {}
+    var contents = history.slice(-10).concat([{ role: 'user', parts: [{ text: text + ctx }] }]);
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: 'あなたはHyperAI。友達みたいにフレンドリーに、日本語で自然に会話するAI。野球が得意。短めに、相づちや質問を交えて話す。分からないことは正直に言う。' }] },
+        contents: contents
+      })
+    }).then(function (res) {
+      if (!res.ok) throw new Error('api' + res.status);
+      return res.json();
+    }).then(function (j) {
+      var t = j.candidates && j.candidates[0] && j.candidates[0].content &&
+        j.candidates[0].content.parts.map(function (x) { return x.text || ''; }).join('');
+      if (!t) throw new Error('empty');
+      history.push({ role: 'user', parts: [{ text: text }] });
+      history.push({ role: 'model', parts: [{ text: t }] });
+      return t;
+    });
+  }
+  document.getElementById('keybtn').onclick = function () {
+    var cur = localStorage.getItem('hyperai_gemini_key');
+    var v = prompt('Gemini APIキーを貼ってね（この端末の中だけに保存されるよ）。消すときは空でOK。', cur ? '********' : '');
+    if (v === null) return;
+    if (!v.trim() || v.trim() === '********') {
+      if (!v.trim()) { localStorage.removeItem('hyperai_gemini_key'); addMsg('APIキーを消したよ。オフライン頭脳で話すね。', 'ai'); }
+      return;
+    }
+    localStorage.setItem('hyperai_gemini_key', v.trim());
+    addMsg('APIキーを保存したよ。これからは本物のAI会話モードだよ。', 'ai');
+  };
   function ask(text) {
     if (!text || !brain) return;
     addMsg(text, 'me');
+    if (localStorage.getItem('hyperai_gemini_key')) {
+      var wait = addMsg('考え中…', 'ai');
+      geminiAsk(text).then(function (t) {
+        wait.textContent = t;
+        chat.scrollTop = chat.scrollHeight;
+      }).catch(function () {
+        var r2 = brain.ask(text);
+        wait.textContent = r2.answer + '\n（APIが使えなかったからオフライン頭脳で答えたよ）';
+        chat.scrollTop = chat.scrollHeight;
+      });
+      return;
+    }
     var r = brain.ask(text);
     addMsg(r.answer, 'ai');
     var meta = document.createElement('div');
