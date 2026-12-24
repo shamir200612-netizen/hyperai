@@ -76,6 +76,7 @@
 </div>
 
 <script src="brain.js"></script>
+<script src="knowledge.js"></script>
 <script>
 (function () {
   var chat = document.getElementById('chat');
@@ -139,9 +140,9 @@
     })(chips[i]);
   }
 
-  fetch('knowledge.json')
-    .then(function (res) { return res.json(); })
+  Promise.resolve(window.HYPER_KNOWLEDGE || [])
     .then(function (knowledge) {
+      if (!knowledge.length) throw new Error('empty');
       brain = window.HyperBrain.createBrain(knowledge, window.localStorage);
       updateStatus(null);
       addMsg('やっほー！ HyperAIだよ。知識は' + knowledge.length +
