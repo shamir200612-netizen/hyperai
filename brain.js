@@ -275,7 +275,7 @@ return top.map(function (x) { return x.sen;}).join('');
       }
 
       // greetings / thanks / identity
-      if (/^(こんにちは|こんばんは|おはよう|やあ|やっほー|hello|hi)/.test(norm)) {
+      if (/^(こんにちは|こんばんは|おはよ|やあ|やっほ|やほ|ただいま|おつかれ|ばいばい|またね|よろしく|hello|hi|hey)/.test(norm)) {
         return result('やっほー！ HyperAIだよ。野球の質問でも、計算でも、要約でも、なんでも聞いて。', 'greeting', 0.99);
       }
       if (/ありがとう|助かった|さんきゅー/.test(norm)) {
@@ -305,7 +305,7 @@ return top.map(function (x) { return x.sen;}).join('');
 
       // calculation (with steps for simple two-operand forms)
       var calcText = half.replace(/\s+/g, '')
-        .replace(/(を)?(計算して|計算|答えは|いくつ|=?)$/, '');
+        .replace(/(を)?(計算して|計算|答えは|いくつ|は|=?)$/, '');
       if (/^[0-9+\-*/×÷().%]+$/.test(calcText) && /[+\-*/×÷]/.test(calcText) && /[0-9]/.test(calcText)) {
         try {
           var val = parseCalc(calcText);
@@ -497,6 +497,25 @@ return top.map(function (x) { return x.sen;}).join('');
         return result(cheer + ' どんな感じだった？ もう少し聞かせて。', 'dialogue', 0.9);
       }
 
+      // ---- casual chat: statements about self / feelings, not knowledge ----
+      var casual = [
+        [/いけめん|かっこいい|かわいい|美人|イケメン/, 'お、自己肯定感高いね。いいと思う、その自信。今日は何かいいことあった？'],
+        [/おなかすいた|お腹すいた|腹減った|はらへった/, 'お腹すいたら何か食べよう。何が食べたい気分？'],
+        [/あつい|暑い/, '暑いよね。水分とって、無理しないでね。'],
+        [/さむい|寒い/, '寒いよね。暖かくしてね。'],
+        [/だめかも|ダメかも|むりかも|無理かも/, 'どうしたの？ 何がダメかもって感じ？ 一緒に考えよう。'],
+        [/どうしよう/, 'どうしたの？ 状況を教えて。一緒に順番に考えよう。'],
+        [/^(ね|うん|そう|そうだね|だね|わかる|それな)$/, 'ね。うんうん、わかるよ。他にも話したいことある？'],
+        [/おやすみ/, 'おやすみ。ゆっくり休んでね。また明日話そう。'],
+        [/いってきます/, 'いってらっしゃい。気をつけてね。'],
+        [/がんばる|頑張る/, 'いいね、応援してるよ。何を頑張るの？']
+      ];
+      for (var ci = 0; ci < casual.length; ci++) {
+        if (casual[ci][0].test(norm) && norm.length <= 30 && !/何|なぜ|教えて|とは/.test(norm)) {
+          return result(casual[ci][1], 'dialogue', 0.95);
+        }
+      }
+
       // ---- grammar: explanation (Japanese / English) ----
       var GRAMMAR = [
         [/はとが|「は」と「が」|は、が/, '「は」は話題を示す助詞で「〜について言うと」、 「が」は主語をはっきり示す助詞だよ。例えば「ぼくは学生だ」は話題がぼく、「ぼくが学生だ」は「誰が？」への答えでぼくを強調してる感じだね。'],
@@ -628,7 +647,8 @@ return top.map(function (x) { return x.sen;}).join('');
       var top = results[0];
 
       // self-check: two close candidates -> combine if same category, else be honest
-      if (top && conf >= 0.35) {
+      var questionLike = /何|なに|なぜ|どうして|どうやって|教えて|とは|ですか|ますか|いくつ|いつ|どこ|だれ|誰|\?|？/.test(text) || norm.length > 12;
+      if (top && conf >= 0.35 && (questionLike || conf >= 0.55)) {
         lastEntry = top.entry; lastCategory = top.entry.category;
         var answer = top.entry.answer;
         var second = results[1];

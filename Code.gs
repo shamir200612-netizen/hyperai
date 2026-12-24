@@ -709,7 +709,7 @@ function handleMessage(input) {
     }
   }
   // greeting / thanks / identity / capability
-  if (/^(こんにちは|こんばんは|おはよう|やあ|やっほー|hello|hi)/i.test(text)) {
+  if (/^(こんにちは|こんばんは|おはよう|やあ|やっほ|ただいま|おつかれ|hello|hi)/i.test(text)) {
     return { ok: true, intent: 'greeting', answer: 'やっほー！HyperAIだよ。野球でも勉強でも、気軽に聞いてね。' };
   }
   if (/ありがとう/.test(text) && !/(英語|日本語)で/.test(text)) {
