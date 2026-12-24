@@ -139,7 +139,7 @@
       });
     }
     var contents = history.slice(-10).concat([{ role: 'user', parts: [{ text: text + ctx }] }]);
-    return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
