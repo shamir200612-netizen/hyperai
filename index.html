@@ -111,6 +111,33 @@
         ctx = '\n\n参考知識（HyperAIの知識9438件から）:\n' + hits.map(function (h) { return '- ' + h.entry.answer; }).join('\n');
       }
     } catch (e) {}
+    // Groq (gsk_...) / OpenRouter (sk-or-...) free APIs, OpenAI-compatible
+    if (key.indexOf('gsk_') === 0 || key.indexOf('sk-or-') === 0) {
+      var isGroq = key.indexOf('gsk_') === 0;
+      var msgs = [{ role: 'system', content: 'あなたはHyperAI。友達みたいにフレンドリーに、日本語で自然に会話するAI。野球が得意。短めに、相づちや質問を交えて話す。' }]
+        .concat(history.slice(-10).map(function (h) {
+          return { role: h.role === 'model' ? 'assistant' : 'user', content: h.parts[0].text };
+        }))
+        .concat([{ role: 'user', content: text + ctx }]);
+      return fetch(isGroq ? 'https://api.groq.com/openai/v1/chat/completions'
+                          : 'https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({
+          model: isGroq ? 'llama-3.3-70b-versatile' : 'meta-llama/llama-3.3-70b-instruct:free',
+          messages: msgs
+        })
+      }).then(function (res) {
+        if (!res.ok) throw new Error('api' + res.status);
+        return res.json();
+      }).then(function (j) {
+        var t = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+        if (!t) throw new Error('empty');
+        history.push({ role: 'user', parts: [{ text: text }] });
+        history.push({ role: 'model', parts: [{ text: t }] });
+        return t;
+      });
+    }
     var contents = history.slice(-10).concat([{ role: 'user', parts: [{ text: text + ctx }] }]);
     return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
       method: 'POST',
@@ -133,7 +160,7 @@
   }
   document.getElementById('keybtn').onclick = function () {
     var cur = localStorage.getItem('hyperai_gemini_key');
-    var v = prompt('Gemini APIキーを貼ってね（この端末の中だけに保存されるよ）。消すときは空でOK。', cur ? '********' : '');
+    var v = prompt('APIキーを貼ってね。Gemini / Groq(gsk_) / OpenRouter(sk-or-) 対応。この端末の中だけに保存されるよ。消すときは空でOK。', cur ? '********' : '');
     if (v === null) return;
     if (!v.trim() || v.trim() === '********') {
       if (!v.trim()) { localStorage.removeItem('hyperai_gemini_key'); addMsg('APIキーを消したよ。オフライン頭脳で話すね。', 'ai'); }
