@@ -164,6 +164,25 @@ return top.map(function (x) { return x.sen;}).join('');
 }
 
   // ---------- brain ----------
+
+var SHIRITORI = {
+'あ':['あめ','あひる','あさがお'],'い':['いぬ','いちご','いす'],'う':['うみ','うさぎ','うた'],
+'え':['えんぴつ','えき'],'お':['おにぎり','おかし'],'か':['かさ','かに','かめ'],'き':['きつね','きのこ'],
+'く':['くつ','くま','くるま'],'け':['けーき','けむし'],'こ':['こあら','こおり'],'さ':['さくら','さかな'],
+'し':['しか','しお'],'す':['すいか','すし'],'せ':['せみ','せんせい'],'そ':['そら','そば'],
+'た':['たまご','たぬき'],'ち':['ちーず','ちょう'],'つ':['つき','つる'],'て':['てがみ','てんとうむし'],
+'と':['とまと','とり'],'な':['なす','なみ'],'に':['にんじん','にわとり'],'ぬ':['ぬいぐるみ'],
+'ね':['ねこ','ねずみ'],'の':['のり','のーと'],'は':['はな','はち'],'ひ':['ひよこ','ひこうき'],
+'ふ':['ふね','ふくろう'],'へ':['へび','へりこぷたー'],'ほ':['ほし','ほん'],'ま':['まくら','まんが'],
+'み':['みかん','みず'],'む':['むし','むぎ'],'め':['めがね','めろん'],'も':['もも','もち'],
+'や':['やま','やさい'],'ゆ':['ゆき','ゆび'],'よ':['よる','よっと'],'ら':['らくだ','らっぱ'],
+'り':['りんご','りす'],'る':['るーれっと'],'れ':['れもん','れんげ'],'ろ':['ろうそく','ろぼっと'],
+'わ':['わに','わたがし'],'が':['がっこう'],'ぎ':['ぎゅうにゅう'],'ぐ':['ぐらぶ','ぐみ'],
+'げ':['げーむ'],'ご':['ごりら','ごはん'],'ざ':['ざる'],'じ':['じてんしゃ'],'ず':['ずぼん'],
+'ぜ':['ぜりー'],'ぞ':['ぞう'],'だ':['だんご'],'ぢ':['ぢしん'],'づ':['づけ'],'で':['でんしゃ'],
+'ど':['どあ','どーなつ'],'ば':['ばなな','ばす'],'び':['びーる'],'ぶ':['ぶどう'],'べ':['べんとう'],
+'ぼ':['ぼーる','ぼうし'],'ぱ':['ぱんだ','ぱん'],'ぴ':['ぴあの'],'ぷ':['ぷーる'],'ぺ':['ぺんぎん'],'ぽ':['ぽすと']
+};
   function createBrain(knowledge, storage) {
     knowledge = Array.isArray(knowledge) ? knowledge : [];
     storage = storage || {
@@ -182,6 +201,9 @@ return top.map(function (x) { return x.sen;}).join('');
     var learnQueue = loadJSON('hyperai_learn_queue', []); // unknown questions
     var taught = loadJSON('hyperai_taught', []);          // user-taught facts
     var lastEntry = null, lastCategory = null, pendingQuiz = null, turn = 0;
+    var userName = loadJSON('hyperai_username', null);
+    var likes = loadJSON('hyperai_likes', []);
+    var shiritoriLast = null, shiritoriUsed = [];
 
     // TF-IDF index over keywords + question + category
     var docs = knowledge.map(function (e) {
@@ -514,6 +536,109 @@ return top.map(function (x) { return x.sen;}).join('');
         if (casual[ci][0].test(norm) && norm.length <= 30 && !/何|なぜ|教えて|とは/.test(norm)) {
           return result(casual[ci][1], 'dialogue', 0.95);
         }
+      }
+
+      // ---- conversation engine: talk like a friend, remember, ask back ----
+      var pick = function (arr) { return arr[turn % arr.length]; };
+      var nameCall = userName ? userName + '、' : '';
+
+      // shiritori game in progress
+      if (shiritoriLast) {
+        if (/やめる|おわり|終了/.test(norm)) { shiritoriLast = null; return result('しりとり終了！ またやろうね。', 'game', 0.95); }
+        var w = text.replace(/[、。！？\s]/g, '');
+        var need = shiritoriLast.charAt(shiritoriLast.length - 1);
+        if (w.charAt(0) !== need) return result('「' + need + '」から始まる言葉だよ。もう一回！', 'game', 0.95);
+        if (w.charAt(w.length - 1) === 'ん') { shiritoriLast = null; return result('「ん」が付いた！ ぼくの勝ち。またやろう。', 'game', 0.95); }
+        var lastCh = w.charAt(w.length - 1);
+        var words = SHIRITORI[lastCh] || [];
+        var reply = null;
+        for (var wi = 0; wi < words.length; wi++) {
+          if (shiritoriUsed.indexOf(words[wi]) < 0 && words[wi] !== w) { reply = words[wi]; break; }
+        }
+        shiritoriUsed.push(w);
+        if (!reply) { shiritoriLast = null; return result('うーん、「' + lastCh + '」から始まる言葉が出てこない。君の勝ち！', 'game', 0.95); }
+        shiritoriUsed.push(reply);
+        shiritoriLast = reply;
+        return result('「' + reply + '」！ 次は「' + reply.charAt(reply.length - 1) + '」からだよ。', 'game', 0.95);
+      }
+      if (/しりとり/.test(norm)) {
+        shiritoriUsed = ['りんご']; shiritoriLast = 'りんご';
+        return result('しりとりしよう！ ぼくから。「りんご」。次は「ご」からだよ。', 'game', 0.95);
+      }
+      // janken
+      var jk = /(ぐー|ちょき|ぱー|グー|チョキ|パー)/.exec(text);
+      if (/じゃんけん/.test(norm) && !jk) return result('じゃんけんしよう！ ぐー・ちょき・ぱーのどれか出して。', 'game', 0.95);
+      if (jk && norm.length <= 8) {
+        var hands = ['ぐー', 'ちょき', 'ぱー'];
+        var mine = hands[Math.floor(Math.random() * 3)];
+        var yours = jk[1].replace('グー', 'ぐー').replace('チョキ', 'ちょき').replace('パー', 'ぱー');
+        var win = (yours === 'ぐー' && mine === 'ちょき') || (yours === 'ちょき' && mine === 'ぱー') || (yours === 'ぱー' && mine === 'ぐー');
+        var draw = yours === mine;
+        return result('ぼくは「' + mine + '」！ ' + (draw ? 'あいこだね。もう一回！' : win ? '君の勝ち！ やるね。' : 'ぼくの勝ち！ もう一回やる？'), 'game', 0.95);
+      }
+      // jokes
+      if (/だじゃれ|ダジャレ|冗談|じょうだん|笑わせて/.test(norm)) {
+        return result(pick([
+          '布団が吹っ飛んだ。…古典だけど好きなんだよね、これ。',
+          '野球選手が一番好きな野菜は？ キャベツ…じゃなくて、ホームラン（本塁打）だけに「大根（だいこん）」！',
+          'セカンドが一番大事にしてるのは？ 二塁（にるい）だけに「似るい」…ごめん、滑った。',
+          'アルミ缶の上にあるミカン。…これも古典。',
+          'トイレに行っトイレ。短くて強い。'
+        ]), 'joke', 0.95);
+      }
+      // remember name / likes
+      var nameM = /(?:俺|私|ぼく|僕)の名前は(.+?)(だよ|です|だ)?$/.exec(text) || /名前は(.+?)(だよ|です|だ)?$/.exec(text);
+      if (nameM && nameM[1].length <= 12 && !/何|なに/.test(nameM[1])) {
+        userName = nameM[1].trim();
+        saveJSON('hyperai_username', userName);
+        return result('覚えた！ ' + userName + 'だね。よろしく、' + userName + '。', 'memory', 0.99);
+      }
+      if (/俺の名前|私の名前|ぼくの名前/.test(norm) && /何|なに|覚えて/.test(norm)) {
+        return result(userName ? userName + 'だよ。覚えてるよ。' : 'まだ聞いてなかった。名前、教えてくれる？', 'memory', 0.95);
+      }
+      var likeM = /(.+?)が(好き|大好き|すき)/.exec(text);
+      if (likeM && likeM[1].length <= 20 && !/何|なに|誰/.test(likeM[1])) {
+        var likeThing = likeM[1].replace(/^(俺|私|ぼく|僕)は/, '').trim();
+        if (likes.indexOf(likeThing) < 0) { likes.push(likeThing); saveJSON('hyperai_likes', likes); }
+        return result('へえ、' + likeThing + 'が好きなんだ。覚えとくね。' + pick([
+          'どこが一番好き？', 'いつから好きなの？', 'それ、いいよね。きっかけは何だったの？'
+        ]), 'memory', 0.95);
+      }
+      if (/何が好き|好きなもの|好きだっけ/.test(norm)) {
+        return result(likes.length ? '君が好きって言ってたのは、' + likes.join('と') + 'だよ。' : 'まだ聞いてなかった。何が好き？', 'memory', 0.95);
+      }
+      // small talk topics
+      var topics = [
+        [/部活|野球部|練習/, ['部活どう？ 今日の練習きつかった？', '野球の調子はどう？ 最近いいプレーあった？', 'セカンドの守備、最近どう？ ゲッツー取れた？']],
+        [/学校|授業|クラス/, ['学校どうだった？ 何か面白いことあった？', '今日の授業、何が一番面白かった？', 'クラスは楽しい？']],
+        [/勉強|宿題|テスト/, ['勉強か。どの教科が一番大変？', 'テスト勉強、手伝おうか？ クイズ形式で出せるよ。', '宿題終わった？ 分からないところあったら聞いて。']],
+        [/ゲーム|switch|スイッチ/, ['ゲームいいね。何のゲームやってるの？', '最近ハマってるゲームある？']],
+        [/音楽|歌|曲/, ['音楽いいね。最近何聴いてる？', '好きな曲教えてよ。']],
+        [/映画|アニメ|漫画|マンガ/, ['それ面白い？ どんな話？', '最近見た中で一番面白かったのは？']],
+        [/食べ|ごはん|ご飯|ラーメン|寿司|すし/, ['いいね、お腹すいてきた。何食べたの？', '食べ物の話は幸せだよね。おすすめ教えて。']],
+        [/天気|雨|晴れ/, ['天気の話か。今日は外どうだった？', '雨の日は部活どうなるの？']],
+        [/友達|友だち/, ['友達と何して遊ぶことが多い？', 'いい友達がいるのは大事だよね。']],
+        [/休み|週末|土曜|日曜/, ['休みは何する予定？', '週末楽しみだね。何か予定ある？']]
+      ];
+      var isQuestion = /何|なに|なぜ|どうして|教えて|とは|ですか|？|\?/.test(text);
+      if (!isQuestion && norm.length <= 40) {
+        for (var tpi = 0; tpi < topics.length; tpi++) {
+          if (topics[tpi][0].test(norm)) {
+            return result(nameCall + pick(topics[tpi][1]), 'dialogue', 0.92);
+          }
+        }
+      }
+      // generic statement: react + ask back (instead of knowledge search)
+      if (!isQuestion && norm.length >= 3 && norm.length <= 40
+          && /(だよ|だね|だった|した|する|したい|ほしい|欲しい|思う|感じ|かも|じゃん|よね|なんだ|です|ます)$/.test(norm.replace(/ー/g, ''))) {
+        var core = text.replace(/[、。！？\s]/g, '').slice(0, 18);
+        return result(pick([
+          'へえ、そうなんだ。「' + core + '」か。もっと聞かせて。',
+          'うんうん、わかる気がする。それで、どうなったの？',
+          'なるほどね。' + nameCall + 'それ、どう思ってる？',
+          'そうなんだ。面白いね。他には何かあった？',
+          'ふむふむ。続きが気になる。'
+        ]), 'dialogue', 0.9);
       }
 
       // ---- grammar: explanation (Japanese / English) ----
