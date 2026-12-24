@@ -924,7 +924,37 @@ function doPost(e) {
   var req = {};
   try { req = JSON.parse(e.postData.contents); } catch (err) { req = {}; }
   if (!checkToken_(req)) return jsonOut_({ ok: false, error: 'unauthorized' });
+  if (req.action === 'gemini') return jsonOut_(geminiProxy_(req));
   return jsonOut_(handleMessage(req));
+}
+
+// Gemini proxy: API key lives only in Script Properties (GEMINI_API_KEY),
+// never in the APK, browser page, or GitHub.
+function geminiProxy_(req) {
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!key) return { ok: false, error: 'no_key' };
+  var message = String(req.message || '').slice(0, 4000);
+  if (!message) return { ok: false, error: 'empty' };
+  var history = Array.isArray(req.history) ? req.history.slice(-10) : [];
+  var contents = history.concat([{ role: 'user', parts: [{ text: message }] }]);
+  var res = UrlFetchApp.fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent',
+    {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': key },
+      payload: JSON.stringify({
+        systemInstruction: { parts: [{ text: 'あなたはHyperAI。友達みたいにフレンドリーに、日本語で自然に会話するAI。野球が得意。短めに、相づちや質問を交えて話す。分からないことは正直に言う。' }] },
+        contents: contents
+      }),
+      muteHttpExceptions: true
+    });
+  var code = res.getResponseCode();
+  if (code !== 200) return { ok: false, error: 'gemini_' + code };
+  var j = JSON.parse(res.getContentText());
+  var t = j.candidates && j.candidates[0] && j.candidates[0].content &&
+    j.candidates[0].content.parts.map(function (x) { return x.text || ''; }).join('');
+  return t ? { ok: true, answer: t } : { ok: false, error: 'empty_reply' };
 }
 
 // Called from the HtmlService chat page.
