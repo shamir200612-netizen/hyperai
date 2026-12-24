@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>HyperAI</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: sans-serif; color: #fff; height: 100vh;
+    display: flex; flex-direction: column;
+    background: linear-gradient(160deg, #0B0F1A 0%, #12233F 55%, #0E3A3A 100%);
+  }
+  header {
+    padding: 14px 16px 10px; display: flex; align-items: center; gap: 10px;
+    background: rgba(17,24,39,.85); border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+  .logo { font-size: 22px; font-weight: 800; letter-spacing: .5px; }
+  .logo span { color: #22D3EE; }
+  #status { margin-left: auto; font-size: 11px; color: #7CFFB2; text-align: right; line-height: 1.5; }
+  #chat { flex: 1; overflow-y: auto; padding: 16px 14px; }
+  .msg { max-width: 85%; padding: 11px 14px; border-radius: 18px; margin-bottom: 10px;
+         font-size: 15px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+  .me { margin-left: auto; background: #22D3EE; color: #06202B; border-bottom-right-radius: 6px; }
+  .ai { margin-right: auto; background: rgba(255,255,255,.09);
+        border: 1px solid rgba(255,255,255,.12); border-bottom-left-radius: 6px; }
+  .meta { font-size: 11px; color: #8B93A7; margin: -4px 0 10px 6px; }
+  .fb { margin: -4px 0 12px 6px; }
+  .fb button {
+    background: rgba(255,255,255,.08); color: #A9B4CC; border: 1px solid rgba(255,255,255,.15);
+    border-radius: 14px; padding: 4px 12px; font-size: 12px; margin-right: 6px;
+  }
+  .fb button:active { background: #123B2A; color: #7CFFB2; }
+  #chips { padding: 6px 12px; display: flex; gap: 8px; overflow-x: auto; }
+  #chips button {
+    flex: 0 0 auto; background: rgba(255,255,255,.08); color: #fff;
+    border: 1px solid rgba(34,211,238,.4); border-radius: 18px;
+    padding: 7px 14px; font-size: 13px;
+  }
+  #inputbar {
+    display: flex; gap: 8px; padding: 10px 12px 14px;
+    background: rgba(17,24,39,.9); border-top: 1px solid rgba(255,255,255,.08);
+  }
+  #input {
+    flex: 1; background: #1A2236; border: 1px solid #2A3552; border-radius: 24px;
+    color: #fff; font-size: 16px; padding: 12px 16px; outline: none; min-width: 0;
+  }
+  #send {
+    background: linear-gradient(135deg, #22D3EE, #34D399); border: 0; border-radius: 24px;
+    color: #06202B; font-weight: 800; font-size: 15px; padding: 0 22px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Hyper<span>AI</span></div>
+  <div id="status">読み込み中…</div>
+</header>
+
+<div id="chat"></div>
+
+<div id="chips">
+  <button data-q="セカンドのカバーリングはどう動く？">⚾ セカンドの動き</button>
+  <button data-q="インフィールドフライって何？">野球ルール</button>
+  <button data-q="128×46を計算して">計算</button>
+  <button data-q="野球クイズ出して">クイズ</button>
+  <button data-q="光合成って何？">理科</button>
+  <button data-q="はとがの違いは？">文法</button>
+  <button data-q="時間を比喩でたとえて">比喩</button>
+  <button data-q="そうなんだ">そうなんだ</button>
+</div>
+
+<div id="inputbar">
+  <input id="input" placeholder="なんでも聞いて（野球・勉強・計算・要約）" autocomplete="off">
+  <button id="send">送信</button>
+</div>
+
+<script src="brain.js"></script>
+<script>
+(function () {
+  var chat = document.getElementById('chat');
+  var input = document.getElementById('input');
+  var status = document.getElementById('status');
+  var brain = null;
+
+  function addMsg(text, cls) {
+    var div = document.createElement('div');
+    div.className = 'msg ' + cls;
+    div.textContent = text;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  }
+  function updateStatus(confidence) {
+    if (!brain) return;
+    var st = brain.stats();
+    status.textContent = '知識 ' + st.knowledgeCount + '件' +
+      (confidence != null ? ' / 自信度 ' + Math.round(confidence * 100) + '%' : '') +
+      '\n学習キュー ' + st.learnQueueCount + '件';
+  }
+  function ask(text) {
+    if (!text || !brain) return;
+    addMsg(text, 'me');
+    var r = brain.ask(text);
+    addMsg(r.answer, 'ai');
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = (r.category ? r.category + ' / ' : '') +
+      '自信度 ' + Math.round(r.confidence * 100) + '%' +
+      (r.learnQueued ? ' / 学習キューに入れたよ' : '');
+    chat.appendChild(meta);
+    if (r.entryId) {
+      var fb = document.createElement('div');
+      fb.className = 'fb';
+      var good = document.createElement('button');
+      good.textContent = '合ってる';
+      var bad = document.createElement('button');
+      bad.textContent = '違う';
+      good.onclick = function () { brain.feedback(r.entryId, true); fb.textContent = 'ありがとう、覚えたよ！'; };
+      bad.onclick = function () { brain.feedback(r.entryId, false); fb.textContent = 'ごめん、次は直すね。'; };
+      fb.appendChild(good); fb.appendChild(bad);
+      chat.appendChild(fb);
+    }
+    chat.scrollTop = chat.scrollHeight;
+    updateStatus(r.confidence);
+  }
+
+  document.getElementById('send').onclick = function () {
+    var v = input.value.trim();
+    if (v) { input.value = ''; ask(v); }
+  };
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') document.getElementById('send').click();
+  });
+  var chips = document.querySelectorAll('#chips button');
+  for (var i = 0; i < chips.length; i++) {
+    chips[i].onclick = (function (btn) {
+      return function () { ask(btn.getAttribute('data-q')); };
+    })(chips[i]);
+  }
+
+  fetch('knowledge.json')
+    .then(function (res) { return res.json(); })
+    .then(function (knowledge) {
+      brain = window.HyperBrain.createBrain(knowledge, window.localStorage);
+      updateStatus(null);
+      addMsg('やっほー！ HyperAIだよ。知識は' + knowledge.length +
+        '件入ってる。野球でも勉強でも計算でも、なんでも聞いて。' +
+        '分からないことは正直に言うし、教えてくれたら覚えるよ。', 'ai');
+    })
+    .catch(function () {
+      brain = window.HyperBrain.createBrain([], window.localStorage);
+      updateStatus(null);
+      addMsg('知識ファイルが読めなかったけど、計算や会話はできるよ。', 'ai');
+    });
+})();
+</script>
+</body>
+</html>
